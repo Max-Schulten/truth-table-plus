@@ -146,8 +146,7 @@ export default class TruthTablePlugin extends Plugin {
 			}
 			try {
 				// Evaluates the truth by row
-				const truth = Parser.evaluateTruth(tree, vals, vars);
-				console.log('Truth: ' + truth);
+				const truth = Parser.evaluateTruth(tree, vals, vars);Truth: ' + truth);
 
 				// Converts booleans to binary
 				if (this.settings.binary) {

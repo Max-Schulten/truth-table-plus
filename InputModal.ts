@@ -1,14 +1,5 @@
 import { App, Modal, Notice, Setting } from 'obsidian';
-
-// Shown in the modal as a hint, tightest-binding first
-const OPERATORS: [string, string][] = [
-  ['!', 'not'],
-  ['&&', 'and'],
-  ['^', 'xor'],
-  ['||', 'or'],
-  ['=>', 'implies'],
-  ['<=>', 'iff'],
-];
+import Parser from 'parser';
 
 export class InputModal extends Modal {
   result = '';
@@ -28,16 +19,18 @@ export class InputModal extends Modal {
       .setDesc(createFragment((frag) => {
         frag.appendText('Available operators, from tightest to loosest binding:');
         const list = frag.createEl('ul');
-        for (const [op, name] of OPERATORS) {
+        // Both forms are always accepted, so show each symbol alongside its word
+        for (const [word, symbol] of Object.entries(Parser.NATURAL_OPERATORS)) {
           const item = list.createEl('li');
-          item.createEl('code', { text: op });
-          item.appendText(' ' + name);
+          item.createEl('code', { text: symbol });
+          item.appendText(' or ');
+          item.createEl('code', { text: word });
         }
-        frag.appendText('Use parentheses to group. Variable names can be whole words.');
+        frag.appendText('Symbols and words can be mixed. Use parentheses to group. Variable names can be whole words, except the operator words above.');
       }))
       .addText((text) =>
         text
-          .setPlaceholder('e.g. (rain => wet) && !wet')
+          .setPlaceholder('e.g. (rain => wet) and !wet')
           .onChange((value) => {
             this.result = value;
           })

@@ -199,4 +199,66 @@ describe('Parser', () => {
             expect(Parser.evaluateTruth(tree, [true, true], ['a', 'b'])).toBe(false);
         });
     });
+    describe('operator words', () => {
+        it.each<[string, string[]]>([
+            ['a and b', ['a', '&&', 'b']],
+            ['a or b', ['a', '||', 'b']],
+            ['not a', ['!', 'a']],
+            ['a xor b', ['a', '^', 'b']],
+            ['a implies b', ['a', '=>', 'b']],
+            ['a iff b', ['a', '<=>', 'b']],
+            ['(rain implies wet) and not wet', ['(', 'rain', '=>', 'wet', ')', '&&', '!', 'wet']],
+            ['not(a)', ['!', '(', 'a', ')']],
+            // Operator words are case-insensitive
+            ['a AND b Or NOT c', ['a', '&&', 'b', '||', '!', 'c']],
+        ])('tokenizes %p', (expression, expected) => {
+            expect(Parser.tokenize(expression)).toEqual(expected);
+        });
+
+        it.each<[string, string[]]>([
+            ['a and !b', ['a', '&&', '!', 'b']],
+            ['not a && b', ['!', 'a', '&&', 'b']],
+            ['a || b xor c', ['a', '||', 'b', '^', 'c']],
+            ['(a => b) iff (!b implies !a)', ['(', 'a', '=>', 'b', ')', '<=>', '(', '!', 'b', '=>', '!', 'a', ')']],
+            ['!not a', ['!', '!', 'a']],
+        ])('tokenizes mixed words and symbols in %p', (expression, expected) => {
+            expect(Parser.tokenize(expression)).toEqual(expected);
+        });
+
+        it('only matches whole words, so names containing operator words are variables', () => {
+            expect(Parser.tokenize('band and ornot')).toEqual(['band', '&&', 'ornot']);
+            expect(Parser.tokenize('aandb')).toEqual(['aandb']);
+        });
+
+        it('reserves operator words, so they cannot be variables', () => {
+            expect(() => parse('and && or')).toThrow(SyntaxError);
+            expect(() => parse('not')).toThrow(SyntaxError);
+        });
+
+        it.each<[string, string]>([
+            ['not a and b or c', '((!a&&b)||c)'],
+            ['a or b xor c and d', '(a||(b^(c&&d)))'],
+            ['a implies b implies c', '(a=>(b=>c))'],
+            ['a implies b iff not a or b', '((a=>b)<=>(!a||b))'],
+            // Mixed forms follow the same precedence
+            ['!a and b || c', '((!a&&b)||c)'],
+            ['a || b and c', '(a||(b&&c))'],
+            ['a => b iff c', '((a=>b)<=>c)'],
+        ])('parses %p with the same precedence as symbols: %p', (expression, expected) => {
+            expect(String(parse(expression).tree)).toBe(expected);
+        });
+
+        it.each(['a and', 'and a', 'a and or b', 'a and && b', 'a not b', 'a iff <=> b', 'not !'])(
+            'throws SyntaxError on invalid expression %p',
+            (expression) => {
+                expect(() => parse(expression)).toThrow(SyntaxError);
+            },
+        );
+
+        it('gives the same truth table for words, symbols and a mix', () => {
+            const symbols = truthColumn('(rain => wet) && !wet ^ sun <=> rain');
+            expect(truthColumn('(rain implies wet) and not wet xor sun iff rain')).toEqual(symbols);
+            expect(truthColumn('(rain implies wet) && not wet ^ sun iff rain')).toEqual(symbols);
+        });
+    });
 });

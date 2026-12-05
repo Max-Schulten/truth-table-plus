@@ -30,6 +30,18 @@ export default class Parser {
         Parser.RIGHT_PAREN_TOKEN
     ];
 
+    // Word forms of the operators, each mapped to the symbol token it stands for.
+    // Always reserved, so they can't be variable names. Words and symbols can be mixed freely.
+    // Ordered tightest-binding first (the modal hint uses this order).
+    public static NATURAL_OPERATORS: { [word: string]: string } = {
+        not: Parser.NOT_TOKEN,
+        and: Parser.AND_TOKEN,
+        xor: Parser.XOR_TOKEN,
+        or: Parser.OR_TOKEN,
+        implies: Parser.IMPLIES_TOKEN,
+        iff: Parser.IFF_TOKEN,
+    };
+
     public static evaluateTruth(node: any, vals: boolean[], variables: string[]): boolean {
 
         const varMap: { [key: string]: boolean } = {};
@@ -67,6 +79,8 @@ export default class Parser {
         throw new Error("Unknown operator: " + node.operator);
     }
 
+    // Operator words (see NATURAL_OPERATORS) are converted to their symbol tokens here,
+    // so the parser only ever sees one form.
     public static tokenize(exp: string): string[] {
         let tokens: string[] = [];
         let pos: number = 0;
@@ -80,7 +94,9 @@ export default class Parser {
                     pos++;
                 }
                 let token = text.slice(start, pos);
-                tokens.push(token);
+                // A whole word that is an operator word becomes that operator; anything else is a variable
+                const operator = Parser.NATURAL_OPERATORS[token.toLowerCase()];
+                tokens.push(operator ?? token);
             } else {
                 let known_token: boolean = false;
                 for(const token of this.VALID_TOKENS) {
