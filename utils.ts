@@ -9,14 +9,6 @@ export default class Utils {
     public static isAlphabetical(s: string): boolean {
         return s.length > 0 && Array.from(s).every((c) => Utils.isLetter(c));
     }
-    
-	public static evaluateTruth(vals: boolean[], expression: string, vars: string[]): boolean {
-		let parsed = expression;
-		for (let i = 0; i < vars.length; i++) {
-			parsed = parsed.replace(new RegExp(`\\b${vars[i]}\\b`, 'g'), String(vals[i]));
-		}
-		return eval(parsed);
-	}
 
     public static extractVars(e: string): string[] {
 		const vars:string[] = []
