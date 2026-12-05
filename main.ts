@@ -1,6 +1,7 @@
 import { App, Plugin, MarkdownView, Notice, PluginSettingTab, Setting, Editor } from 'obsidian';
 import { InputModal } from './InputModal';
 import Utils from 'utils';
+import Parser from 'parser';
 
 // Schema for the settings
 interface PluginSettings {
@@ -57,7 +58,7 @@ export default class TruthTablePlugin extends Plugin {
 		if (activeView) {
 			const editor = activeView.editor
 			// Generates the actual plain text
-			const truthTable = this.generateTruthTable(e, Utils.extractVars(e));
+			const truthTable = this.generateTruthTable(e);
 			editor.replaceSelection(truthTable);
 		} else {
 			console.error('No active markdown view found')
@@ -66,89 +67,104 @@ export default class TruthTablePlugin extends Plugin {
 
 
 	// Is only ever called by the above
-	generateTruthTable(expression: string, vars: string[]): string {
+	generateTruthTable(expression: string): string {
 
-		// Checking if the expression is valid, doesn't bother if not
-		if (Utils.isValidCase(expression, vars)) {
+		let tokens: string[];
+		let parser: Parser;
+		let tree: any;
 
-			// Gets the var values with bitwise operations 
-			const combinations = Utils.allCombinations(vars.length)
+        try {
+            tokens = Parser.tokenize(expression);
+			parser = new Parser(tokens);
+			tree = parser.parse();
+        } catch (error) {
+            if (error instanceof SyntaxError) {
+				console.error('Syntax error: ' + error);
+               	new Notice('Your logic expression was invalid. Please try again.', 5000);
+            } else {
+				console.error('An error occured: ' + error);
+				new Notice('An error occured: ' + error, 5000);
+			}
+			return '';
+        }
 
-			let table: string;
+		// Unique variable names (may be multi-character), in order of first appearance
+		const vars = [...new Set(parser.variables)];
 
-			// Replaces the JS style logic vars (i.e. &&, ||) with LaTeX symbols for typesetting
-			if (this.settings.latex == true) {
-				let latexExpression = ``
+		// Gets the var values with bitwise operations 
+		const combinations = Utils.allCombinations(vars.length)
 
-				for (let i = 0; i < expression.length; i++) {
-					if (Utils.isLetter(expression.charAt(i)) || expression.charAt(i) == '(' || expression.charAt(i) == ')') {
-						latexExpression = latexExpression + expression.charAt(i)
-					} else if (expression.charAt(i) == '&') {
-						latexExpression += ' \\wedge '
-						i++;
-					} else if (expression.charAt(i) == '|') {
-						latexExpression += ' \\lor '
-						i++
-					} else if (expression.charAt(i) == '!') {
-						latexExpression += ' \\neg '
-					}
+		let table: string;
+
+		// Replaces the JS style logic vars (i.e. &&, ||) with LaTeX symbols for typesetting
+		if (this.settings.latex == true) {
+			// Built from tokens so multi-character variable names stay intact
+			let latexExpression = ``
+
+			for (const token of tokens) {
+				if (token == '&&') {
+					latexExpression += ' \\wedge '
+				} else if (token == '||') {
+					latexExpression += ' \\lor '
+				} else if (token == '!') {
+					latexExpression += ' \\neg '
+				} else {
+					latexExpression += token
 				}
-
-				latexExpression = `$` + latexExpression + `$`
-				// Creates the header
-				table = `| ${vars.join(' | ')} | ${latexExpression} |\n`
-			} else {
-				// If we aren't using LaTeX need to escape the pipes since they are also used to make a table
-				let modifiedExp = ''
-				for (const x of expression) {
-					if (x == '|') {
-						modifiedExp += '\\|'
-					} else {
-						modifiedExp += x
-					}
-				}
-				table = `| ${vars.join(' | ')} | ${modifiedExp} |\n`
 			}
 
-			// Adding divider to establish body
-			table += `| ${'-|'.repeat(vars.length)}-|\n`
-
-			// Gets each rows truth values
-			for (let i = 0; i < combinations.length; i++) {
-				const vals = []
-				for (let j = 0; j < vars.length; j++) {
-					vals.push(combinations[i][j])
-				}
-				try {
-					// Evaluates the truth by row
-					const truth = Utils.evaluateTruth(vals, expression, vars)
-
-					// Converts booleans to binary
-					if (this.settings.binary) {
-						const numVals = []
-						for (const x of vals) {
-							numVals.push(Number(x))
-						}
-						table += `| ${numVals.join(' | ')} | ${Number(truth)} |\n`
-					}
-					// Makes truth values pretty in capital case
-					else {
-						const stringVals = []
-						for (const x of vals) {
-							stringVals.push(String(x).charAt(0).toUpperCase() + String(x).slice(1))
-						}
-						table += `| ${stringVals.join(' | ')} | ${String(truth).charAt(0).toUpperCase() + String(truth).slice(1)} |\n`
-					}
-				} catch (error) {
-					new Notice('Something went wrong. \n Error: ' + error)
-					return ''
-				}
-			}
-			return table;
+			latexExpression = `$` + latexExpression + `$`
+			// Creates the header
+			table = `| ${vars.join(' | ')} | ${latexExpression} |\n`
 		} else {
-			new Notice('Your logic expression was invalid. Please try again.', 5000)
-			return ''
+			// If we aren't using LaTeX need to escape the pipes since they are also used to make a table
+			let modifiedExp = ''
+			for (const x of expression) {
+				if (x == '|') {
+					modifiedExp += '\\|'
+				} else {
+					modifiedExp += x
+				}
+			}
+			table = `| ${vars.join(' | ')} | ${modifiedExp} |\n`
 		}
+
+		// Adding divider to establish body
+		table += `| ${'-|'.repeat(vars.length)}-|\n`
+
+		// Gets each rows truth values
+		for (let i = 0; i < combinations.length; i++) {
+			const vals = []
+			for (let j = 0; j < vars.length; j++) {
+				vals.push(combinations[i][j])
+			}
+			try {
+				// Evaluates the truth by row
+				const truth = Parser.evaluateTruth(tree, vals, vars);
+				console.log('Truth: ' + truth);
+
+				// Converts booleans to binary
+				if (this.settings.binary) {
+					const numVals = []
+					for (const x of vals) {
+						numVals.push(Number(x))
+					}
+					table += `| ${numVals.join(' | ')} | ${Number(truth)} |\n`
+				}
+				// Makes truth values pretty in capital case
+				else {
+					const stringVals = []
+					for (const x of vals) {
+						stringVals.push(String(x).charAt(0).toUpperCase() + String(x).slice(1))
+					}
+					table += `| ${stringVals.join(' | ')} | ${String(truth).charAt(0).toUpperCase() + String(truth).slice(1)} |\n`
+				}
+			} catch (error) {
+				new Notice('Something went wrong. \n Error: ' + error)
+				return ''
+			}
+		}
+		return table;
 	}
 }
 

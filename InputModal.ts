@@ -29,8 +29,8 @@ export class InputModal extends Modal {
           .setCta()
           .onClick(() => {
             this.close();
-            // Normalizing input now so I don't gotta do it later
-            this.onSubmit(this.result.toLowerCase().replace(/\s+/g, ''));
+            // Normalizing case now so I don't gotta do it later; the tokenizer handles whitespace
+            this.onSubmit(this.result.toLowerCase().trim());
           })
       );
   }

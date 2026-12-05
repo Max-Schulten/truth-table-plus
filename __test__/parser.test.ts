@@ -1,0 +1,151 @@
+import Parser from '../parser';
+import Utils from '../utils';
+
+// Parses an expression and returns the tree plus the parser (for its variables)
+function parse(expression: string) {
+    const parser = new Parser(Parser.tokenize(expression));
+    const tree = parser.parse();
+    return { parser, tree };
+}
+
+// Builds the output column of a truth table the same way main.ts does
+function truthColumn(expression: string): { vars: string[]; column: boolean[] } {
+    const { parser, tree } = parse(expression);
+    const vars = [...new Set(parser.variables)];
+    const column = Utils.allCombinations(vars.length).map((vals) => Parser.evaluateTruth(tree, vals, vars));
+    return { vars, column };
+}
+
+describe('Parser', () => {
+    describe('tokenize', () => {
+        it.each<[string, string[]]>([
+            ['a', ['a']],
+            ['a&&b', ['a', '&&', 'b']],
+            ['a || b', ['a', '||', 'b']],
+            ['!a', ['!', 'a']],
+            ['!!a', ['!', '!', 'a']],
+            ['(a && b) || !c', ['(', 'a', '&&', 'b', ')', '||', '!', 'c']],
+            ['!(a)', ['!', '(', 'a', ')']],
+            ['((a))', ['(', '(', 'a', ')', ')']],
+            ['', []],
+        ])('tokenizes %p', (expression, expected) => {
+            expect(Parser.tokenize(expression)).toEqual(expected);
+        });
+
+        it('keeps multi-character variable names together', () => {
+            expect(Parser.tokenize('rain && !(wet || sun)')).toEqual(['rain', '&&', '!', '(', 'wet', '||', 'sun', ')']);
+        });
+
+        it('ignores whitespace between tokens', () => {
+            expect(Parser.tokenize('  a\t&&\n b ')).toEqual(['a', '&&', 'b']);
+            expect(Parser.tokenize('!(a)&&b')).toEqual(Parser.tokenize(' ! ( a ) && b '));
+        });
+
+        it('treats whitespace as a separator between names', () => {
+            expect(Parser.tokenize('fo o')).toEqual(['fo', 'o']);
+        });
+
+        it('tokenizes non-ASCII letters as variable names', () => {
+            expect(Parser.tokenize('é && Жук')).toEqual(['é', '&&', 'Жук']);
+        });
+
+        it.each(['a & b', 'a | b', 'a && 1', 'a && *', 'a && b @ c', 'a_b', 'a ^ b'])(
+            'throws SyntaxError on unknown token in %p',
+            (expression) => {
+                expect(() => Parser.tokenize(expression)).toThrow(SyntaxError);
+            },
+        );
+    });
+
+    describe('parse', () => {
+        it.each<[string, string]>([
+            ['a', 'a'],
+            ['!a', '!a'],
+            ['!!a', '!!a'],
+            ['a && b', '(a&&b)'],
+            ['a || b', '(a||b)'],
+            // && binds tighter than ||
+            ['a || b && c', '(a||(b&&c))'],
+            ['a && b || c', '((a&&b)||c)'],
+            // ! binds tighter than &&
+            ['!a && b', '(!a&&b)'],
+            ['!(a && b)', '!(a&&b)'],
+            // Parentheses override precedence
+            ['(a || b) && c', '((a||b)&&c)'],
+            ['((a))', 'a'],
+            // && and || are both left-associative
+            ['a || b || c', '((a||b)||c)'],
+            ['a && b && c', '((a&&b)&&c)'],
+            ['a && b && c && d', '(((a&&b)&&c)&&d)'],
+            ['!a && b && !c', '((!a&&b)&&!c)'],
+        ])('parses %p as %p', (expression, expected) => {
+            expect(String(parse(expression).tree)).toBe(expected);
+        });
+
+        it('records every variable occurrence in order', () => {
+            expect(parse('b && a || b').parser.variables).toEqual(['b', 'a', 'b']);
+        });
+
+        it('accepts non-ASCII letter variable names', () => {
+            expect(parse('é && Жук').parser.variables).toEqual(['é', 'Жук']);
+        });
+
+        it('records multi-character variable names', () => {
+            expect(parse('rain && !(wet || sun)').parser.variables).toEqual(['rain', 'wet', 'sun']);
+        });
+
+        it.each([
+            '',
+            'a &&',
+            '&& a',
+            'a || || b',
+            '!',
+            'a !',
+            '(a && b',
+            'a && b)',
+            ')a && b(',
+            '()',
+            'a (b)',
+            // Whitespace inside a name gives two adjacent variables
+            'fo o',
+            'a b && c',
+        ])('throws SyntaxError on invalid expression %p', (expression) => {
+            expect(() => parse(expression)).toThrow(SyntaxError);
+        });
+    });
+
+    describe('evaluateTruth', () => {
+        it.each<[string, boolean[]]>([
+            ['a', [false, true]],
+            ['!a', [true, false]],
+            ['!!a', [false, true]],
+            ['a && b', [false, false, false, true]],
+            ['a || b', [false, true, true, true]],
+            ['!(a && b)', [true, true, true, false]],
+            ['!a || !b', [true, true, true, false]],
+            ['a || b && c', [false, false, false, true, true, true, true, true]],
+            ['(a || b) && c', [false, false, false, true, false, true, false, true]],
+        ])('gives the correct truth column for %p', (expression, expected) => {
+            expect(truthColumn(expression).column).toEqual(expected);
+        });
+
+        it('handles repeated variables as one column', () => {
+            const { vars, column } = truthColumn('a && !a || b');
+            expect(vars).toEqual(['a', 'b']);
+            expect(column).toEqual([false, true, false, true]);
+        });
+
+        it('handles multi-character variable names', () => {
+            const { vars, column } = truthColumn('rain && !(wet || rain) || sun');
+            expect(vars).toEqual(['rain', 'wet', 'sun']);
+            // rain && !rain is always false, so the result is just sun
+            expect(column).toEqual([false, true, false, true, false, true, false, true]);
+        });
+
+        it('maps values to variables by name, not position in the tree', () => {
+            const { tree } = parse('b && !a');
+            expect(Parser.evaluateTruth(tree, [false, true], ['a', 'b'])).toBe(true);
+            expect(Parser.evaluateTruth(tree, [true, true], ['a', 'b'])).toBe(false);
+        });
+    });
+});
