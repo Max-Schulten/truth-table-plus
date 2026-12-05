@@ -11,6 +11,9 @@ export default class Parser {
     
     private static AND_TOKEN = '&&';
     private static OR_TOKEN = '||';
+    private static XOR_TOKEN = '^';
+    private static IMPLIES_TOKEN = '=>';
+    private static IFF_TOKEN = '<=>';
     private static NOT_TOKEN = '!';
     private static LEFT_PAREN_TOKEN = '(';
     private static RIGHT_PAREN_TOKEN = ')';
@@ -19,6 +22,9 @@ export default class Parser {
     private static VALID_TOKENS = [
         Parser.AND_TOKEN,
         Parser.OR_TOKEN,
+        Parser.XOR_TOKEN,
+        Parser.IMPLIES_TOKEN,
+        Parser.IFF_TOKEN,
         Parser.NOT_TOKEN,
         Parser.LEFT_PAREN_TOKEN, 
         Parser.RIGHT_PAREN_TOKEN
@@ -47,6 +53,15 @@ export default class Parser {
         }
         if (node.operator == Parser.OR_TOKEN) {
             return a || b;
+        }
+        if (node.operator == Parser.XOR_TOKEN) {
+            return a !== b;
+        }
+        if (node.operator == Parser.IMPLIES_TOKEN) {
+            return !a || b;
+        }
+        if (node.operator == Parser.IFF_TOKEN) {
+            return a === b;
         }
 
         throw new Error("Unknown operator: " + node.operator);
@@ -84,7 +99,7 @@ export default class Parser {
     }
 
     public parse(): any{
-        let node = this.or();
+        let node = this.iff();
         if (this.peek() != null) {
             throw new SyntaxError("Unexpected token: " + this.peek());
         }
@@ -111,11 +126,42 @@ export default class Parser {
         }
     }
 
-    private or() {
-        let node: any = this.and();
+    // Precedence, loosest to tightest: <=>, =>, ||, ^, &&, !
+
+    // Iff is left-associative (it's associative anyway, so grouping doesn't change the result)
+    private iff(): any {
+        let node: any = this.implies();
+        while (this.peek() == Parser.IFF_TOKEN) {
+            this.next();
+            node = new BinaryOperatorNode(Parser.IFF_TOKEN, node, this.implies());
+        }
+        return node;
+    }
+
+    // Implication is right-associative: a => b => c is a => (b => c)
+    private implies(): any {
+        let node: any = this.or();
+        if (this.peek() == Parser.IMPLIES_TOKEN) {
+            this.next();
+            node = new BinaryOperatorNode(Parser.IMPLIES_TOKEN, node, this.implies());
+        }
+        return node;
+    }
+
+    private or(): any {
+        let node: any = this.xor();
         while (this.peek() == Parser.OR_TOKEN) {
             this.next();
-            node = new BinaryOperatorNode(Parser.OR_TOKEN, node, this.and());
+            node = new BinaryOperatorNode(Parser.OR_TOKEN, node, this.xor());
+        }
+        return node;
+    }
+
+    private xor(): any {
+        let node: any = this.and();
+        while (this.peek() == Parser.XOR_TOKEN) {
+            this.next();
+            node = new BinaryOperatorNode(Parser.XOR_TOKEN, node, this.and());
         }
         return node;
     }
@@ -140,7 +186,7 @@ export default class Parser {
     private atom(): any {
         let token = this.next();
         if (token == Parser.LEFT_PAREN_TOKEN) {
-            let node = this.or();
+            let node = this.iff();
             this.expect(Parser.RIGHT_PAREN_TOKEN);
             return node;
         }

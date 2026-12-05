@@ -106,6 +106,12 @@ export default class TruthTablePlugin extends Plugin {
 					latexExpression += ' \\wedge '
 				} else if (token == '||') {
 					latexExpression += ' \\lor '
+				} else if (token == '^') {
+					latexExpression += ' \\oplus '
+				} else if (token == '=>') {
+					latexExpression += ' \\rightarrow '
+				} else if (token == '<=>') {
+					latexExpression += ' \\leftrightarrow '
 				} else if (token == '!') {
 					latexExpression += ' \\neg '
 				} else {

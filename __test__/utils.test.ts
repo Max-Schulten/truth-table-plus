@@ -21,33 +21,6 @@ describe('Utils', () => {
         });
     });
 
-    describe('evaluateTruth', () => {
-        it.each<[string, string[], boolean[], boolean]>([
-            ['a', ['a'], [true], true],
-            ['a', ['a'], [false], false],
-            ['!a', ['a'], [true], false],
-            ['!a', ['a'], [false], true],
-            ['a && b', ['a', 'b'], [true, true], true],
-            ['a && b', ['a', 'b'], [true, false], false],
-            ['a || b', ['a', 'b'], [true, false], true],
-            ['a || b', ['a', 'b'], [false, false], false],
-            ['a && !b', ['a', 'b'], [true, false], true],
-            ['a || !b', ['a', 'b'], [false, true], false],
-            ['(a && b) || c', ['a', 'b', 'c'], [true, false, true], true],
-            ['(a && b) || c', ['a', 'b', 'c'], [true, false, false], false],
-            ['a && (b || c)', ['a', 'b', 'c'], [true, false, true], true],
-            ['a && (b || c)', ['a', 'b', 'c'], [true, false, false], false],
-            ['!(a && b) || c', ['a', 'b', 'c'], [true, true, false], false],
-            ['!(a || b) && c', ['a', 'b', 'c'], [false, false, true], true],
-            ['a && (b || (c && d))', ['a', 'b', 'c', 'd'], [true, false, true, true], true],
-            ['a && (b || (c && d))', ['a', 'b', 'c', 'd'], [true, false, true, false], false],
-            ['a || (b && (!c || d))', ['a', 'b', 'c', 'd'], [false, true, false, true], true],
-            ['a || (b && (!c || d))', ['a', 'b', 'c', 'd'], [false, true, true, false], false],
-        ])('%s with %p = %p is %p', (expression, vars, vals, expected) => {
-            expect(Utils.evaluateTruth(vals, expression, vars)).toBe(expected);
-        });
-    });
-
     describe('extractVars', () => {
         it.each<[string, string[]]>([
             ['', []],

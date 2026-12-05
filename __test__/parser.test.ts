@@ -28,6 +28,11 @@ describe('Parser', () => {
             ['!(a)', ['!', '(', 'a', ')']],
             ['((a))', ['(', '(', 'a', ')', ')']],
             ['', []],
+            ['a ^ b', ['a', '^', 'b']],
+            ['a=>b', ['a', '=>', 'b']],
+            ['!a => (b ^ c)', ['!', 'a', '=>', '(', 'b', '^', 'c', ')']],
+            ['a<=>b', ['a', '<=>', 'b']],
+            ['a <=> b => c', ['a', '<=>', 'b', '=>', 'c']],
         ])('tokenizes %p', (expression, expected) => {
             expect(Parser.tokenize(expression)).toEqual(expected);
         });
@@ -49,7 +54,7 @@ describe('Parser', () => {
             expect(Parser.tokenize('é && Жук')).toEqual(['é', '&&', 'Жук']);
         });
 
-        it.each(['a & b', 'a | b', 'a && 1', 'a && *', 'a && b @ c', 'a_b', 'a ^ b'])(
+        it.each(['a & b', 'a | b', 'a && 1', 'a && *', 'a && b @ c', 'a_b', 'a = b', 'a =< b', 'a > b', 'a < b', 'a <= b', 'a <> b'])(
             'throws SyntaxError on unknown token in %p',
             (expression) => {
                 expect(() => Parser.tokenize(expression)).toThrow(SyntaxError);
@@ -78,6 +83,29 @@ describe('Parser', () => {
             ['a && b && c', '((a&&b)&&c)'],
             ['a && b && c && d', '(((a&&b)&&c)&&d)'],
             ['!a && b && !c', '((!a&&b)&&!c)'],
+            // ^ sits between && and ||, and is left-associative
+            ['a ^ b', '(a^b)'],
+            ['a ^ b ^ c', '((a^b)^c)'],
+            ['a && b ^ c', '((a&&b)^c)'],
+            ['a ^ b && c', '(a^(b&&c))'],
+            ['a || b ^ c', '(a||(b^c))'],
+            ['a ^ b || c', '((a^b)||c)'],
+            ['!a ^ b', '(!a^b)'],
+            // => binds loosest and is right-associative
+            ['a => b', '(a=>b)'],
+            ['a => b => c', '(a=>(b=>c))'],
+            ['a || b => c', '((a||b)=>c)'],
+            ['a => b || c', '(a=>(b||c))'],
+            ['a ^ b => c && d', '((a^b)=>(c&&d))'],
+            ['(a => b) => c', '((a=>b)=>c)'],
+            ['!(a => b)', '!(a=>b)'],
+            // <=> binds loosest of all and is left-associative
+            ['a <=> b', '(a<=>b)'],
+            ['a <=> b <=> c', '((a<=>b)<=>c)'],
+            ['a => b <=> c', '((a=>b)<=>c)'],
+            ['a <=> b => c', '(a<=>(b=>c))'],
+            ['a || b <=> !c && d', '((a||b)<=>(!c&&d))'],
+            ['a <=> (b <=> c)', '(a<=>(b<=>c))'],
         ])('parses %p as %p', (expression, expected) => {
             expect(String(parse(expression).tree)).toBe(expected);
         });
@@ -109,6 +137,14 @@ describe('Parser', () => {
             // Whitespace inside a name gives two adjacent variables
             'fo o',
             'a b && c',
+            'a =>',
+            '=> a',
+            'a ^',
+            'a ^^ b',
+            'a => => b',
+            'a <=>',
+            '<=> a',
+            'a <=> <=> b',
         ])('throws SyntaxError on invalid expression %p', (expression) => {
             expect(() => parse(expression)).toThrow(SyntaxError);
         });
@@ -125,6 +161,21 @@ describe('Parser', () => {
             ['!a || !b', [true, true, true, false]],
             ['a || b && c', [false, false, false, true, true, true, true, true]],
             ['(a || b) && c', [false, false, false, true, false, true, false, true]],
+            ['a ^ b', [false, true, true, false]],
+            ['a ^ b ^ c', [false, true, true, false, true, false, false, true]],
+            ['a => b', [true, true, false, true]],
+            // Variables are ordered by first appearance, so b is the first column here
+            ['!b => !a', [true, false, true, true]],
+            ['a => b => c', [true, true, true, true, true, true, false, true]],
+            ['(a => b) => c', [false, true, false, true, true, true, false, true]],
+            ['(a => b) && (b => a)', [true, false, false, true]],
+            ['a ^ b => a || b', [true, true, true, true]],
+            ['a <=> b', [true, false, false, true]],
+            ['a <=> b <=> c', [false, true, true, false, true, false, false, true]],
+            // Iff is associative, so grouping doesn't matter
+            ['a <=> (b <=> c)', [false, true, true, false, true, false, false, true]],
+            ['(a <=> b) <=> !(a ^ b)', [true, true, true, true]],
+            ['(a <=> b) <=> ((a => b) && (b => a))', [true, true, true, true]],
         ])('gives the correct truth column for %p', (expression, expected) => {
             expect(truthColumn(expression).column).toEqual(expected);
         });

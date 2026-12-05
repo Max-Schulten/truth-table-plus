@@ -1,7 +1,17 @@
-import { App, Modal, Setting } from 'obsidian';
+import { App, Modal, Notice, Setting } from 'obsidian';
+
+// Shown in the modal as a hint, tightest-binding first
+const OPERATORS: [string, string][] = [
+  ['!', 'not'],
+  ['&&', 'and'],
+  ['^', 'xor'],
+  ['||', 'or'],
+  ['=>', 'implies'],
+  ['<=>', 'iff'],
+];
 
 export class InputModal extends Modal {
-  result: string;
+  result = '';
   onSubmit: (result: string) => void;
 
   constructor(app: App, onSubmit: (result: string) => void) {
@@ -11,15 +21,26 @@ export class InputModal extends Modal {
 
   onOpen() {
     const { contentEl } = this;
-    contentEl.createEl('h2', { text: 'Enter logical expression & variables:' });
+    contentEl.createEl('h2', { text: 'Enter a logical expression' });
 
     new Setting(contentEl)
       .setName('Expression')
-      .setDesc('Please use JS logic symbols: && = and, || = or, ! = negation. (ex. !a&&b||c)')
+      .setDesc(createFragment((frag) => {
+        frag.appendText('Available operators, from tightest to loosest binding:');
+        const list = frag.createEl('ul');
+        for (const [op, name] of OPERATORS) {
+          const item = list.createEl('li');
+          item.createEl('code', { text: op });
+          item.appendText(' ' + name);
+        }
+        frag.appendText('Use parentheses to group. Variable names can be whole words.');
+      }))
       .addText((text) =>
-        text.onChange((value) => {
-          this.result = value;
-        })
+        text
+          .setPlaceholder('e.g. (rain => wet) && !wet')
+          .onChange((value) => {
+            this.result = value;
+          })
       );
 
     new Setting(contentEl)
@@ -28,9 +49,15 @@ export class InputModal extends Modal {
           .setButtonText('Submit')
           .setCta()
           .onClick(() => {
-            this.close();
             // Normalizing case now so I don't gotta do it later; the tokenizer handles whitespace
-            this.onSubmit(this.result.toLowerCase().trim());
+            const expression = this.result.toLowerCase().trim();
+            // Keep the modal open on empty input so the user can try again
+            if (expression.length == 0) {
+              new Notice('Please enter an expression.');
+              return;
+            }
+            this.close();
+            this.onSubmit(expression);
           })
       );
   }
