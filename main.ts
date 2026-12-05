@@ -96,6 +96,10 @@ export default class TruthTablePlugin extends Plugin {
 
 		let table: string;
 
+		// Builds one markdown table row. Works with zero variables (e.g. 'true && false'),
+		// where the table is just the expression column.
+		const tableRow = (cells: (string | number)[]) => `| ${cells.join(' | ')} |\n`
+
 		// Replaces the JS style logic vars (i.e. &&, ||) with LaTeX symbols for typesetting
 		if (this.settings.latex == true) {
 			// Built from tokens so multi-character variable names stay intact
@@ -104,6 +108,12 @@ export default class TruthTablePlugin extends Plugin {
 			for (const token of tokens) {
 				if (token == '&&') {
 					latexExpression += ' \\wedge '
+				} else if (token == '!&&') {
+					latexExpression += ' \\uparrow '
+				} else if (token == 'true') {
+					latexExpression += ' \\top '
+				} else if (token == 'false') {
+					latexExpression += ' \\bot '
 				} else if (token == '||') {
 					latexExpression += ' \\lor '
 				} else if (token == '^') {
@@ -121,7 +131,7 @@ export default class TruthTablePlugin extends Plugin {
 
 			latexExpression = `$` + latexExpression + `$`
 			// Creates the header
-			table = `| ${vars.join(' | ')} | ${latexExpression} |\n`
+			table = tableRow([...vars, latexExpression])
 		} else {
 			// If we aren't using LaTeX need to escape the pipes since they are also used to make a table
 			let modifiedExp = ''
@@ -132,11 +142,11 @@ export default class TruthTablePlugin extends Plugin {
 					modifiedExp += x
 				}
 			}
-			table = `| ${vars.join(' | ')} | ${modifiedExp} |\n`
+			table = tableRow([...vars, modifiedExp])
 		}
 
 		// Adding divider to establish body
-		table += `| ${'-|'.repeat(vars.length)}-|\n`
+		table += tableRow([...vars, ''].map(() => '-'))
 
 		// Gets each rows truth values
 		for (let i = 0; i < combinations.length; i++) {
@@ -146,7 +156,7 @@ export default class TruthTablePlugin extends Plugin {
 			}
 			try {
 				// Evaluates the truth by row
-				const truth = Parser.evaluateTruth(tree, vals, vars);Truth: ' + truth);
+				const truth = Parser.evaluateTruth(tree, vals, vars);
 
 				// Converts booleans to binary
 				if (this.settings.binary) {
@@ -154,7 +164,7 @@ export default class TruthTablePlugin extends Plugin {
 					for (const x of vals) {
 						numVals.push(Number(x))
 					}
-					table += `| ${numVals.join(' | ')} | ${Number(truth)} |\n`
+					table += tableRow([...numVals, Number(truth)])
 				}
 				// Makes truth values pretty in capital case
 				else {
@@ -162,7 +172,7 @@ export default class TruthTablePlugin extends Plugin {
 					for (const x of vals) {
 						stringVals.push(String(x).charAt(0).toUpperCase() + String(x).slice(1))
 					}
-					table += `| ${stringVals.join(' | ')} | ${String(truth).charAt(0).toUpperCase() + String(truth).slice(1)} |\n`
+					table += tableRow([...stringVals, String(truth).charAt(0).toUpperCase() + String(truth).slice(1)])
 				}
 			} catch (error) {
 				new Notice('Something went wrong. \n Error: ' + error)

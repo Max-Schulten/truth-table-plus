@@ -261,4 +261,119 @@ describe('Parser', () => {
             expect(truthColumn('(rain implies wet) && not wet ^ sun iff rain')).toEqual(symbols);
         });
     });
+    describe('nand', () => {
+        it.each<[string, string[]]>([
+            ['a !&& b', ['a', '!&&', 'b']],
+            ['a nand b', ['a', '!&&', 'b']],
+            ['a NAND b', ['a', '!&&', 'b']],
+            // ! on its own is still not
+            ['!a && b', ['!', 'a', '&&', 'b']],
+            ['a !&& !b', ['a', '!&&', '!', 'b']],
+        ])('tokenizes %p', (expression, expected) => {
+            expect(Parser.tokenize(expression)).toEqual(expected);
+        });
+
+        it.each<[string, string]>([
+            ['a nand b', '(a!&&b)'],
+            // Same level as &&, grouped left to right (nand isn't associative, so this matters)
+            ['a nand b nand c', '((a!&&b)!&&c)'],
+            ['a && b nand c', '((a&&b)!&&c)'],
+            ['a nand b && c', '((a!&&b)&&c)'],
+            ['!a nand b', '(!a!&&b)'],
+            ['a nand b ^ c', '((a!&&b)^c)'],
+            ['a || b !&& c', '(a||(b!&&c))'],
+            ['a nand (b nand c)', '(a!&&(b!&&c))'],
+        ])('parses %p as %p', (expression, expected) => {
+            expect(String(parse(expression).tree)).toBe(expected);
+        });
+
+        it.each<[string, boolean[]]>([
+            ['a nand b', [true, true, true, false]],
+            ['a !&& b', [true, true, true, false]],
+            ['a nand a', [true, false]],
+            ['(a nand b) nand (a nand b)', [false, false, false, true]],
+            ['a nand b nand c', [true, false, true, false, true, false, true, true]],
+            ['a nand (b nand c)', [true, true, true, true, false, false, false, true]],
+            ['(a nand b) <=> !(a && b)', [true, true, true, true]],
+        ])('gives the correct truth column for %p', (expression, expected) => {
+            expect(truthColumn(expression).column).toEqual(expected);
+        });
+
+        it.each(['a nand', 'nand a', 'a !&&', 'a nand nand b', 'a !& b', 'nand'])(
+            'throws SyntaxError on invalid expression %p',
+            (expression) => {
+                expect(() => parse(expression)).toThrow(SyntaxError);
+            },
+        );
+    });
+
+    describe('constants', () => {
+        it.each<[string, string[]]>([
+            ['true', ['true']],
+            ['false', ['false']],
+            // Constants are case-insensitive and normalized to lowercase
+            ['TRUE || False', ['true', '||', 'false']],
+            ['a && true', ['a', '&&', 'true']],
+        ])('tokenizes %p', (expression, expected) => {
+            expect(Parser.tokenize(expression)).toEqual(expected);
+        });
+
+        it('only matches whole words', () => {
+            expect(parse('trueish && falsey').parser.variables).toEqual(['trueish', 'falsey']);
+        });
+
+        it('does not count constants as variables', () => {
+            expect(parse('a && true || b && false').parser.variables).toEqual(['a', 'b']);
+        });
+
+        it.each<[string, string]>([
+            ['true', 'true'],
+            ['!false', '!false'],
+            ['a && true', '(a&&true)'],
+            ['true || false && a', '(true||(false&&a))'],
+        ])('parses %p as %p', (expression, expected) => {
+            expect(String(parse(expression).tree)).toBe(expected);
+        });
+
+        it.each<[string, boolean[]]>([
+            ['a && true', [false, true]],
+            ['a && false', [false, false]],
+            ['a || true', [true, true]],
+            ['a || false', [false, true]],
+            ['a => false', [true, false]],
+            ['true => a', [false, true]],
+            ['a ^ true', [true, false]],
+        ])('gives the correct truth column for %p', (expression, expected) => {
+            expect(truthColumn(expression).column).toEqual(expected);
+        });
+
+        it.each<[string, boolean]>([
+            ['true', true],
+            ['false', false],
+            ['!true', false],
+            ['true && false', false],
+            ['true nand true', false],
+            ['false => false', true],
+            ['(true || false) iff !false', true],
+        ])('evaluates constant-only expression %p to %p with a single row', (expression, expected) => {
+            const { vars, column } = truthColumn(expression);
+            expect(vars).toEqual([]);
+            expect(column).toEqual([expected]);
+        });
+
+        it.each(['true false', 'a true', 'true (a)', 'true !', '!'])(
+            'throws SyntaxError on invalid expression %p',
+            (expression) => {
+                expect(() => parse(expression)).toThrow(SyntaxError);
+            },
+        );
+    });
+
+    describe('reserved word lookup', () => {
+        it('does not treat built-in object property names as reserved words', () => {
+            const { vars, column } = truthColumn('constructor && toString || hasOwnProperty');
+            expect(vars).toEqual(['constructor', 'toString', 'hasOwnProperty']);
+            expect(column).toEqual([false, true, false, true, false, true, true, true]);
+        });
+    });
 });

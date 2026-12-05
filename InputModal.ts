@@ -26,7 +26,13 @@ export class InputModal extends Modal {
           item.appendText(' or ');
           item.createEl('code', { text: word });
         }
-        frag.appendText('Symbols and words can be mixed. Use parentheses to group. Variable names can be whole words, except the operator words above.');
+        const constants = frag.createEl('p');
+        constants.appendText('Constants: ');
+        Object.keys(Parser.CONSTANTS).forEach((word, i) => {
+          if (i > 0) constants.appendText(', ');
+          constants.createEl('code', { text: word });
+        });
+        frag.appendText('Symbols and words can be mixed. Use parentheses to group. Variable names can be whole words, except the operator words and constants above.');
       }))
       .addText((text) =>
         text

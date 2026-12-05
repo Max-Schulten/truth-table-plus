@@ -1,5 +1,10 @@
 import Utils from 'utils';
 
+// Own-property check, so names like 'constructor' or 'toString' aren't mistaken for reserved words
+function has(obj: object, key: string): boolean {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
 export default class Parser {
     private idx: number = 0;
     public variables: string[] = [];
@@ -10,6 +15,7 @@ export default class Parser {
     }
     
     private static AND_TOKEN = '&&';
+    private static NAND_TOKEN = '!&&';
     private static OR_TOKEN = '||';
     private static XOR_TOKEN = '^';
     private static IMPLIES_TOKEN = '=>';
@@ -19,7 +25,9 @@ export default class Parser {
     private static RIGHT_PAREN_TOKEN = ')';
 
 
+    // Order matters: the first match wins, so '!&&' must come before '!'
     private static VALID_TOKENS = [
+        Parser.NAND_TOKEN,
         Parser.AND_TOKEN,
         Parser.OR_TOKEN,
         Parser.XOR_TOKEN,
@@ -36,10 +44,17 @@ export default class Parser {
     public static NATURAL_OPERATORS: { [word: string]: string } = {
         not: Parser.NOT_TOKEN,
         and: Parser.AND_TOKEN,
+        nand: Parser.NAND_TOKEN,
         xor: Parser.XOR_TOKEN,
         or: Parser.OR_TOKEN,
         implies: Parser.IMPLIES_TOKEN,
         iff: Parser.IFF_TOKEN,
+    };
+
+    // Logical constants. Also reserved words (case-insensitive), and never counted as variables.
+    public static CONSTANTS: { [word: string]: boolean } = {
+        true: true,
+        false: false,
     };
 
     public static evaluateTruth(node: any, vals: boolean[], variables: string[]): boolean {
@@ -53,6 +68,10 @@ export default class Parser {
             return varMap[node.name];
         } 
 
+        if (node instanceof ConstantNode) {
+            return node.value;
+        }
+
         if (node instanceof NotNode) {
             return !this.evaluateTruth(node.child, vals, variables);
         }
@@ -62,6 +81,9 @@ export default class Parser {
 
         if (node.operator == Parser.AND_TOKEN) {
             return a && b;
+        }
+        if (node.operator == Parser.NAND_TOKEN) {
+            return !(a && b);
         }
         if (node.operator == Parser.OR_TOKEN) {
             return a || b;
@@ -94,9 +116,16 @@ export default class Parser {
                     pos++;
                 }
                 let token = text.slice(start, pos);
-                // A whole word that is an operator word becomes that operator; anything else is a variable
-                const operator = Parser.NATURAL_OPERATORS[token.toLowerCase()];
-                tokens.push(operator ?? token);
+                // A whole word that is an operator word becomes that operator, and a constant is
+                // normalized to lowercase; anything else is a variable
+                const word = token.toLowerCase();
+                if (has(Parser.NATURAL_OPERATORS, word)) {
+                    tokens.push(Parser.NATURAL_OPERATORS[word]);
+                } else if (has(Parser.CONSTANTS, word)) {
+                    tokens.push(word);
+                } else {
+                    tokens.push(token);
+                }
             } else {
                 let known_token: boolean = false;
                 for(const token of this.VALID_TOKENS) {
@@ -142,7 +171,7 @@ export default class Parser {
         }
     }
 
-    // Precedence, loosest to tightest: <=>, =>, ||, ^, &&, !
+    // Precedence, loosest to tightest: <=>, =>, ||, ^, && and !&& (same level), !
 
     // Iff is left-associative (it's associative anyway, so grouping doesn't change the result)
     private iff(): any {
@@ -182,11 +211,12 @@ export default class Parser {
         return node;
     }
 
+    // && and !&& share a level and group left to right, so a !&& b !&& c is (a !&& b) !&& c
     private and(): any {
         let node: any = this.not();
-        while (this.peek() == Parser.AND_TOKEN) {
-            this.next();
-            node = new BinaryOperatorNode(Parser.AND_TOKEN, node, this.not());
+        while (this.peek() == Parser.AND_TOKEN || this.peek() == Parser.NAND_TOKEN) {
+            const operator = this.next() as string;
+            node = new BinaryOperatorNode(operator, node, this.not());
         }
         return node;
     }
@@ -207,6 +237,10 @@ export default class Parser {
             return node;
         }
 
+        if (token != null && has(Parser.CONSTANTS, token)) {
+            return new ConstantNode(Parser.CONSTANTS[token]);
+        }
+
         if (token == null || !Utils.isAlphabetical(token)) {
             throw new SyntaxError("Expected variable got '" + token + "'");
         }
@@ -221,6 +255,14 @@ class VariableNode {
 
     toString(): string {
         return this.name;
+    }
+}
+
+class ConstantNode {
+    constructor(public value: boolean) {}
+
+    toString(): string {
+        return String(this.value);
     }
 }
 
